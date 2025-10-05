@@ -1,0 +1,823 @@
+CleanCity: AI-Powered Waste Management System
+Complete Development Guide for Replit
+
+🎯 PROJECT VISION
+Build a full-stack waste management platform that turns geotagged garbage reports into prioritized cleanup tasks using AI optimization, privacy-first design, and real-time tracking. Deploy as both a web app and Progressive Web App (PWA) for Android compatibility.
+
+📱 CORE CONCEPT
+The Problem
+Cities spend $50-200M yearly on blind waste collection while poor neighborhoods drown in trash. No real-time data = no accountability = inequality.
+The Solution
+CleanCity lets anyone report waste via geotagged photos. AI estimates pile size, detects hazards, blurs faces/plates for privacy, then optimizes cleanup routes using reinforcement learning. Micro-crews get assignments, residents get verified before/after proof.
+
+🏗️ SYSTEM ARCHITECTURE
+Tech Stack (Replit-Optimized)
+FRONTEND:
+- React 18 with Vite
+- Tailwind CSS for responsive design
+- Leaflet.js for interactive maps
+- Workbox for PWA functionality
+- Camera API for photo capture
+- Geolocation API for coordinates
+
+BACKEND:
+- Node.js + Express
+- PostgreSQL database (Replit DB)
+- JWT authentication
+- Multer for file uploads
+- Sharp for image processing
+- TensorFlow.js Lite for ML inference
+
+AI/ML:
+- Face/plate detection: face-api.js or TensorFlow.js
+- Pile size estimation: MobileNetV3 transfer learning
+- Route optimization: Custom RL agent (Q-learning/DQN)
+- Priority scoring: Weighted algorithm
+
+DEPLOYMENT:
+- Replit deployment for web
+- PWA manifest for Android "install"
+- Service workers for offline capability
+
+🎨 FEATURE SPECIFICATIONS
+1. USER ROLES & AUTHENTICATION
+A. Citizens (Reporters)
+
+Sign up with email/phone (optional anonymous mode)
+Report garbage with photos
+Track cleanup status
+Earn gamification points
+View neighborhood cleanliness leaderboard
+
+B. Cleanup Crews (Workers)
+
+Mobile-optimized task dashboard
+Turn-by-turn navigation to sites
+Upload before/after photos
+Mark tasks complete
+Earnings tracker (if gig-based)
+
+C. City Administrators
+
+Live waste heatmap dashboard
+Analytics: response times, completion rates, equity metrics
+Assign/reassign tasks manually
+Export data for reports
+Approve/reject crew submissions
+
+D. Public (No Login)
+
+View anonymized cleanup map
+See city-wide statistics
+Access open data API
+
+
+2. REPORTING WORKFLOW (CITIZENS)
+Step 1: Capture Evidence
+INTERFACE DESIGN:
+[Camera Icon] - Opens native camera OR file picker
+- Show live GPS coordinates + accuracy indicator
+- Display "Privacy Mode: ON" badge (face/plate blur)
+- Option: "Report Anonymously" checkbox
+Step 2: Auto-Analysis
+AI PROCESSING (Client-side for speed):
+1. Detect faces using face-api.js → Gaussian blur (radius 25px)
+2. Detect license plates using YOLO-tiny or regex on OCR → pixelate
+3. Estimate pile size:
+   - Extract features with MobileNetV3
+   - Classify: Small (<1m³), Medium (1-3m³), Large (>3m³), Massive (truck needed)
+4. Hazard detection:
+   - Medical waste (red bags, syringes via object detection)
+   - Chemical containers (text detection for warning labels)
+   - Fire risk (visible smoke/flames)
+   - Blocking roads/drains
+Step 3: User Input
+FORM FIELDS:
+- Pile Size: [Auto-detected] or Manual override (slider)
+- Hazard Level: Auto-suggested + checkboxes
+  □ Medical Waste
+  □ Chemical/Toxic
+  □ Blocking Drainage
+  □ Fire Hazard
+  □ Attracting Pests
+- Description: Text area (optional, 200 chars)
+- Location: Auto-filled from GPS
+  - Show mini-map with draggable marker for precision
+  - Address lookup via reverse geocoding (Nominatim API)
+Step 4: Submit & Confirm
+CONFIRMATION SCREEN:
+✓ Report #XYZ123 submitted
+✓ Location: [Address]
+✓ Priority Score: 73/100 (High)
+✓ Estimated Response: 4-6 hours
+
+[Track This Report] [Report Another] [View Map]
+
+3. AI PRIORITY SCORING ENGINE
+Algorithm (Weighted Composite Score)
+javascriptfunction calculatePriority(report) {
+  let score = 0;
+  
+  // Pile size (0-30 points)
+  const sizeMap = { small: 10, medium: 20, large: 30, massive: 30 };
+  score += sizeMap[report.pileSize];
+  
+  // Hazard multipliers (0-40 points)
+  if (report.hazards.medical) score += 20;
+  if (report.hazards.chemical) score += 20;
+  if (report.hazards.blocking) score += 15;
+  if (report.hazards.fire) score += 25;
+  if (report.hazards.pests) score += 10;
+  
+  // Time decay (0-15 points)
+  const hoursOld = (Date.now() - report.timestamp) / 3600000;
+  score += Math.min(hoursOld * 2, 15);
+  
+  // Historical neglect bonus (0-15 points)
+  const areaReports = getAreaHistory(report.location);
+  if (areaReports.avgResponseTime > 48) score += 15;
+  
+  return Math.min(score, 100);
+}
+
+4. ROUTE OPTIMIZATION (REINFORCEMENT LEARNING)
+Phase 1: Heuristic Baseline (MVP)
+GREEDY NEAREST-NEIGHBOR WITH PRIORITY:
+1. Start at crew's current location
+2. Find unassigned reports within radius
+3. Calculate for each:
+   cost = distance × time_per_km - (priority_score × urgency_weight)
+4. Pick lowest cost
+5. Repeat until truck full or shift ends
+
+INPUTS:
+- Crew location (GPS)
+- Truck capacity (volume/weight)
+- Shift time remaining
+- Report locations + priorities
+- Traffic data (optional: Google Maps API)
+Phase 2: RL Agent (Post-MVP)
+Q-LEARNING SETUP:
+State: [crew_location, remaining_capacity, time_left, nearby_reports[]]
+Action: Pick next report from candidates
+Reward: priority_score / (time_taken + distance)
+
+Training:
+- Simulate 10,000 routes with historical data
+- Use epsilon-greedy exploration (ε=0.1)
+- Update Q-table every 100 episodes
+- Save trained model to JSON
+
+Deployment:
+- Load Q-table on backend
+- Get optimal action for current state
+- Fallback to heuristic if state unseen
+
+5. CREW ASSIGNMENT LOGIC
+Auto-Assignment Rules
+ON NEW REPORT:
+1. Calculate priority score
+2. If score > 80 (critical):
+   - Assign to nearest available crew immediately
+   - Send push notification
+3. Else if score > 50 (high):
+   - Add to next batch (dispatched every 30 min)
+4. Else (routine):
+   - Queue for daily route optimization
+
+CONSTRAINTS:
+- Max 20 reports per crew per shift
+- Balance load across crews (fairness)
+- Consider crew specialization (hazmat trained, etc.)
+
+6. GEOTAGGING & MAPPING
+Map Features
+INTERACTIVE MAP (Leaflet.js):
+- Cluster markers by zoom level (performance)
+- Color coding:
+  🔴 Red: Critical (priority >80)
+  🟠 Orange: High (50-80)
+  🟡 Yellow: Medium (30-50)
+  🟢 Green: Completed (last 7 days)
+  
+- Click marker → Show report card:
+  [Photo] [Priority] [Time Ago] [Status]
+  [View Details] [Share Link]
+
+- Heatmap layer: Density of unresolved reports
+- Filter by:
+  - Status (pending/assigned/completed)
+  - Date range
+  - Hazard type
+  - Neighborhood
+
+- Draw radius: Show coverage area for each crew
+Geolocation Accuracy
+GPS DATA STRUCTURE:
+{
+  latitude: 12.9165,
+  longitude: 80.1000,
+  accuracy: 15, // meters
+  timestamp: 1728123456789,
+  altitude: 12, // optional
+  heading: 90, // direction if moving
+  address: "123 Gandhi St, Tambaram, Chennai" // reverse geocoded
+}
+
+VALIDATION:
+- Reject if accuracy > 100m (unless rural)
+- Show warning if accuracy > 50m
+- Allow manual marker adjustment on map
+
+7. PRIVACY & SECURITY
+Image Blurring Pipeline
+javascriptasync function blurPrivateData(imageFile) {
+  const img = await loadImage(imageFile);
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  
+  // Detect faces
+  const faces = await faceapi.detectAllFaces(img);
+  faces.forEach(face => {
+    ctx.filter = 'blur(25px)';
+    ctx.drawImage(img, face.box.x, face.box.y, 
+                  face.box.width, face.box.height);
+  });
+  
+  // Detect plates (simplified regex on OCR)
+  const text = await Tesseract.recognize(img);
+  const plateRegex = /[A-Z]{2}[0-9]{2}[A-Z]{1,2}[0-9]{4}/g;
+  const plates = text.match(plateRegex);
+  
+  // Pixelate plate regions (use bounding boxes from OCR)
+  plates?.forEach(plate => {
+    const region = findTextRegion(text, plate);
+    ctx.filter = 'blur(0px)'; // reset
+    pixelate(ctx, region.x, region.y, region.width, region.height);
+  });
+  
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
+Data Protection
+SECURITY MEASURES:
+- Hash user IDs in public API
+- Strip EXIF metadata except GPS (user consent)
+- Anonymous reports: No user_id stored
+- Rate limiting: 10 reports/hour per IP
+- HTTPS only (enforce in Replit)
+- JWT tokens: 7-day expiry, refresh tokens
+
+8. VERIFICATION & ACCOUNTABILITY
+Before/After Workflow
+CREW COMPLETION:
+1. Arrive at site → Start timer
+2. Take "before" photo (optional if original photo sufficient)
+3. Clean up
+4. Take "after" photo from same angle
+5. Submit both + completion notes
+
+AI VERIFICATION:
+- Compare before/after using image similarity (SSIM)
+- Flag if similarity > 80% (possible fraud)
+- Detect if photos taken at different locations (EXIF GPS)
+- Send flagged reports to admin review
+
+USER NOTIFICATION:
+"Your report #XYZ123 was cleaned! 🎉
+✓ Completed in 3.5 hours
+[View Before/After] [Rate Crew] [Report Issue]"
+Gamification System
+POINTS EARNED:
+- Submit valid report: +10 pts
+- Report verified cleaned: +5 pts bonus
+- First report in new area: +20 pts
+- Streak bonus: +2 pts/day (consecutive days)
+
+LEADERBOARDS:
+- Top reporters (monthly)
+- Cleanest neighborhoods (avg response time)
+- Most improved areas (month-over-month)
+
+REWARDS (Example):
+- 100 pts: "Civic Champion" badge
+- 500 pts: ₹50 city service credit
+- 1000 pts: Featured on city website
+
+9. ADMIN DASHBOARD
+Key Metrics Display
+OVERVIEW CARDS:
+┌─────────────────────────────────────┐
+│ Reports Today: 47 (+12 from yesterday)
+│ Avg Response Time: 5.2 hrs (↓ 0.8 hrs)
+│ Completion Rate: 94% (↑ 3%)
+│ Active Crews: 8/12
+└─────────────────────────────────────┘
+
+CHARTS:
+- Line: Reports over time (7d, 30d, 1y)
+- Bar: Reports by neighborhood (equity view)
+- Heatmap: Avg response time by area
+- Pie: Hazard type distribution
+
+EQUITY DASHBOARD:
+- List neighborhoods by:
+  - Median income vs. avg response time
+  - Reports per capita
+  - Completion rate
+- Highlight underserved areas in red
+Manual Overrides
+ADMIN ACTIONS:
+- Escalate report → Bump priority to 100
+- Reassign task → Pick different crew
+- Mark false report → Remove + penalty
+- Add crew → Onboard new worker
+- Broadcast alert → Send push to all crews
+
+10. OPEN DATA & TRANSPARENCY
+Public API (Read-Only)
+ENDPOINTS:
+GET /api/public/reports
+  ?status=completed
+  &startDate=2025-01-01
+  &neighborhood=Tambaram
+  
+Response: {
+  reports: [
+    {
+      id: "hash_xyz",
+      location: [lat, lng], // rounded to 100m precision
+      priority: 65,
+      status: "completed",
+      reportedAt: "2025-10-01T10:30:00Z",
+      completedAt: "2025-10-01T14:15:00Z",
+      responseTime: 225 // minutes
+    }
+  ],
+  totalCount: 1247
+}
+
+GET /api/public/stats
+Response: {
+  avgResponseTime: 312, // minutes
+  totalReports: 5234,
+  completionRate: 0.94,
+  neighborhoodComparison: [...]
+}
+Data Export
+FORMATS AVAILABLE:
+- CSV: For spreadsheet analysis
+- GeoJSON: For GIS mapping (QGIS, ArcGIS)
+- JSON: For developers
+- PDF Report: For government submissions
+
+🛠️ REPLIT IMPLEMENTATION GUIDE
+Project Structure
+cleancity/
+├── client/                 # React frontend
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── ReportForm.jsx
+│   │   │   ├── MapView.jsx
+│   │   │   ├── CrewDashboard.jsx
+│   │   │   ├── AdminPanel.jsx
+│   │   │   └── PublicStats.jsx
+│   │   ├── services/
+│   │   │   ├── api.js
+│   │   │   ├── geolocation.js
+│   │   │   ├── imageProcessing.js
+│   │   │   └── mlInference.js
+│   │   ├── utils/
+│   │   │   ├── priorityCalculator.js
+│   │   │   └── routeOptimizer.js
+│   │   ├── App.jsx
+│   │   └── main.jsx
+│   ├── public/
+│   │   ├── manifest.json    # PWA manifest
+│   │   ├── sw.js            # Service worker
+│   │   └── icons/
+│   └── package.json
+│
+├── server/                 # Node.js backend
+│   ├── controllers/
+│   │   ├── authController.js
+│   │   ├── reportController.js
+│   │   ├── crewController.js
+│   │   └── adminController.js
+│   ├── models/
+│   │   ├── User.js
+│   │   ├── Report.js
+│   │   ├── Crew.js
+│   │   └── Task.js
+│   ├── routes/
+│   │   ├── auth.js
+│   │   ├── reports.js
+│   │   ├── crews.js
+│   │   └── public.js
+│   ├── middleware/
+│   │   ├── auth.js
+│   │   ├── upload.js
+│   │   └── rateLimit.js
+│   ├── services/
+│   │   ├── imageProcessor.js
+│   │   ├── mlService.js
+│   │   ├── routeOptimizer.js
+│   │   └── notificationService.js
+│   ├── utils/
+│   │   ├── db.js
+│   │   └── logger.js
+│   ├── index.js
+│   └── package.json
+│
+├── ml/                     # Machine learning models
+│   ├── pile_classifier/
+│   │   └── model.json
+│   ├── face_detection/
+│   │   └── weights.bin
+│   └── route_rl/
+│       └── q_table.json
+│
+├── .replit
+├── replit.nix
+└── README.md
+
+Step-by-Step Setup in Replit
+1. Initialize Replit Project
+bash# Create new Replit → Select "Node.js"
+# Or import from GitHub template
+
+# In Replit Shell:
+npm init -y
+mkdir client server ml
+cd client && npx create-vite@latest . --template react
+cd ../server && npm init -y
+2. Install Dependencies
+Frontend (client/):
+bashnpm install
+npm install leaflet react-leaflet
+npm install face-api.js @tensorflow/tfjs
+npm install tesseract.js
+npm install axios jwt-decode
+npm install lucide-react
+npm install workbox-window
+Backend (server/):
+bashnpm install express cors dotenv
+npm install pg sequelize
+npm install jsonwebtoken bcryptjs
+npm install multer sharp
+npm install express-rate-limit
+npm install socket.io
+npm install @tensorflow/tfjs-node
+3. Database Setup (PostgreSQL in Replit)
+sql-- Run in Replit Database tab
+
+CREATE TABLE users (
+  id SERIAL PRIMARY KEY,
+  email VARCHAR(255) UNIQUE,
+  phone VARCHAR(20),
+  password_hash VARCHAR(255),
+  role VARCHAR(20) DEFAULT 'citizen',
+  points INTEGER DEFAULT 0,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE reports (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id),
+  latitude DECIMAL(10, 8) NOT NULL,
+  longitude DECIMAL(11, 8) NOT NULL,
+  accuracy DECIMAL(6, 2),
+  address TEXT,
+  pile_size VARCHAR(20),
+  hazards JSONB,
+  description TEXT,
+  image_url TEXT,
+  priority_score INTEGER,
+  status VARCHAR(20) DEFAULT 'pending',
+  assigned_crew_id INTEGER,
+  reported_at TIMESTAMP DEFAULT NOW(),
+  completed_at TIMESTAMP
+);
+
+CREATE TABLE crews (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(255),
+  phone VARCHAR(20),
+  current_lat DECIMAL(10, 8),
+  current_lng DECIMAL(11, 8),
+  capacity INTEGER,
+  specialization VARCHAR(50),
+  status VARCHAR(20) DEFAULT 'available',
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE tasks (
+  id SERIAL PRIMARY KEY,
+  report_id INTEGER REFERENCES reports(id),
+  crew_id INTEGER REFERENCES crews(id),
+  assigned_at TIMESTAMP DEFAULT NOW(),
+  started_at TIMESTAMP,
+  completed_at TIMESTAMP,
+  before_image_url TEXT,
+  after_image_url TEXT,
+  notes TEXT
+);
+
+CREATE INDEX idx_reports_location ON reports(latitude, longitude);
+CREATE INDEX idx_reports_status ON reports(status);
+CREATE INDEX idx_reports_priority ON reports(priority_score DESC);
+4. Environment Variables (.env)
+NODE_ENV=production
+PORT=3000
+DATABASE_URL=postgresql://user:pass@localhost:5432/cleancity
+JWT_SECRET=your_super_secret_key_change_this
+JWT_EXPIRE=7d
+UPLOAD_DIR=./uploads
+MAX_FILE_SIZE=5242880
+RATE_LIMIT_WINDOW=3600000
+RATE_LIMIT_MAX=10
+GOOGLE_MAPS_API_KEY=optional_for_traffic_data
+5. Configure .replit File
+tomlrun = "npm run dev"
+
+[nix]
+channel = "stable-23_11"
+
+[deployment]
+run = ["sh", "-c", "cd server && npm start"]
+deploymentTarget = "cloudrun"
+
+[[ports]]
+localPort = 3000
+externalPort = 80
+
+Core Code Implementations
+A. Priority Calculator (utils/priorityCalculator.js)
+javascriptexport function calculatePriority(report) {
+  let score = 0;
+  
+  const sizePoints = {
+    small: 10,
+    medium: 20,
+    large: 30,
+    massive: 30
+  };
+  score += sizePoints[report.pileSize] || 15;
+  
+  const hazards = report.hazards || {};
+  if (hazards.medical) score += 20;
+  if (hazards.chemical) score += 20;
+  if (hazards.blocking) score += 15;
+  if (hazards.fire) score += 25;
+  if (hazards.pests) score += 10;
+  
+  const hoursOld = (Date.now() - new Date(report.reportedAt)) / 3600000;
+  score += Math.min(hoursOld * 2, 15);
+  
+  // Historical neglect bonus (requires neighborhood analysis)
+  // const areaData = getAreaHistory(report.latitude, report.longitude);
+  // if (areaData.avgResponseTime > 48) score += 15;
+  
+  return Math.min(Math.round(score), 100);
+}
+B. Image Blurring Service (server/services/imageProcessor.js)
+javascriptconst sharp = require('sharp');
+const faceapi = require('face-api.js');
+const canvas = require('canvas');
+const { Canvas, Image, ImageData } = canvas;
+
+faceapi.env.monkeyPatch({ Canvas, Image, ImageData });
+
+async function loadModels() {
+  await faceapi.nets.ssdMobilenetv1.loadFromDisk('./ml/face_detection');
+}
+
+async function blurFaces(imageBuffer) {
+  const img = await canvas.loadImage(imageBuffer);
+  const detections = await faceapi.detectAllFaces(img);
+  
+  let image = sharp(imageBuffer);
+  
+  for (const detection of detections) {
+    const box = detection.box;
+    const blurredRegion = await sharp(imageBuffer)
+      .extract({
+        left: Math.floor(box.x),
+        top: Math.floor(box.y),
+        width: Math.floor(box.width),
+        height: Math.floor(box.height)
+      })
+      .blur(25)
+      .toBuffer();
+    
+    image = image.composite([{
+      input: blurredRegion,
+      left: Math.floor(box.x),
+      top: Math.floor(box.y)
+    }]);
+  }
+  
+  return await image.jpeg({ quality: 85 }).toBuffer();
+}
+
+module.exports = { loadModels, blurFaces };
+C. Route Optimizer (server/services/routeOptimizer.js)
+javascriptfunction haversineDistance(lat1, lon1, lat2, lon2) {
+  const R = 6371; // Earth radius in km
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon/2) * Math.sin(dLon/2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  return R * c;
+}
+
+function optimizeRoute(crewLocation, reports, maxCapacity) {
+  const route = [];
+  let currentLat = crewLocation.latitude;
+  let currentLng = crewLocation.longitude;
+  let remainingCapacity = maxCapacity;
+  let availableReports = [...reports];
+  
+  while (availableReports.length > 0 && remainingCapacity > 0) {
+    let bestReport = null;
+    let bestScore = -Infinity;
+    
+    for (const report of availableReports) {
+      const distance = haversineDistance(
+        currentLat, currentLng,
+        report.latitude, report.longitude
+      );
+      
+      // Cost function: prioritize high-priority nearby reports
+      const score = (report.priorityScore * 0.7) - (distance * 10);
+      
+      if (score > bestScore) {
+        bestScore = score;
+        bestReport = report;
+      }
+    }
+    
+    if (bestReport) {
+      route.push(bestReport);
+      currentLat = bestReport.latitude;
+      currentLng = bestReport.longitude;
+      remainingCapacity -= 1; // Simplification
+      availableReports = availableReports.filter(r => r.id !== bestReport.id);
+    }
+  }
+  
+  return route;
+}
+
+module.exports = { optimizeRoute };
+D. Report Submission API (server/routes/reports.js)
+javascriptconst express = require('express');
+const router = express.Router();
+const multer = require('multer');
+const { blurFaces } = require('../services/imageProcessor');
+const { calculatePriority } = require('../utils/priorityCalculator');
+const db = require('../utils/db');
+
+const upload = multer({ 
+  limits: { fileSize: 5 * 1024 * 1024 },
+  storage: multer.memoryStorage()
+});
+
+router.post('/', upload.single('image'), async (req, res) => {
+  try {
+    const { latitude, longitude, accuracy, pileSize, hazards, description } = req.body;
+    const userId = req.user?.id || null; // If authenticated
+    
+    // Process and blur image
+    let imageUrl = null;
+    if (req.file) {
+      const blurred = await blurFaces(req.file.buffer);
+      // Save to disk or cloud storage
+      const filename = `${Date.now()}-${Math.random().toString(36)}.jpg`;
+      await fs.writeFile(`./uploads/${filename}`, blurred);
+      imageUrl = `/uploads/${filename}`;
+    }
+    
+    // Reverse geocode to get address
+    const address = await reverseGeocode(latitude, longitude);
+    
+    // Calculate priority
+    const priorityScore = calculatePriority({
+      pileSize,
+      hazards: JSON.parse(hazards),
+      reportedAt: new Date()
+    });
+    
+    // Insert into database
+    const result = await db.query(
+      `INSERT INTO reports 
+       (user_id, latitude, longitude, accuracy, address, pile_size, 
+        hazards, description, image_url, priority_score, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending')
+       RETURNING *`,
+      [userId, latitude, longitude, accuracy, address, pileSize, 
+       hazards, description, imageUrl, priorityScore]
+    );
+    
+    // Trigger auto-assignment if critical
+    if (priorityScore > 80) {
+      await assignToNearestCrew(result.rows[0]);
+    }
+    
+    res.status(201).json({ 
+      success: true, 
+      report: result.rows[0],
+      message: 'Report submitted successfully'
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to submit report' });
+  }
+});
+
+module.exports = router;
+
+PWA Configuration
+manifest.json (client/public/)
+json{
+  "name": "CleanCity - Waste Management",
+  "short_name": "CleanCity",
+  "description": "Report and track garbage cleanup in your city",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#10b981",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icons/icon-72x72.png",
+      "sizes": "72x72",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/home.png",
+      "sizes": "540x720",
+      "type": "image/png"
+    }
+  ]
+}
+Service Worker (client/public/sw.js)
+javascriptconst CACHE_NAME = 'cleancity-v1';
+const urlsToCache = [
+  '/',
+  '/index.html',
+  '/src/main.jsx',
+  '/icons/icon-192x192.png'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(urlsToCache))
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  event.respondWith(
+    caches.match(event.request)
+      .then((response) => response || fetch(event.request))
+  );
+});
+
+// Background sync for offline reports
+self.addEventListener('sync', (event) => {
+  if (event.tag === 'sync-reports') {
+    event.waitUntil(syncReports());
+  }
+});
+
+async function syncReports() {
+  const db = await openDB();
+  const pendingReports = await db.getAll('pending-reports');
+  
+  for (const report of pendingReports) {
+    try {
+      await fetch('/api/reports', {
+        method: 'POST',
+        body: JSON.stringify(report)
+      });
+      await db.delete('pending-reports', report.id);
+    } catch (err) {
+      console.error('Sync failed:', err);
+    }
+  }
+}
