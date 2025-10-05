@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, integer, decimal, boolean, pgEnum, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, integer, decimal, boolean, pgEnum, jsonb, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -8,16 +8,29 @@ export const reportStatusEnum = pgEnum("report_status", ["pending", "assigned", 
 export const pileSizeEnum = pgEnum("pile_size", ["small", "medium", "large", "massive"]);
 export const taskStatusEnum = pgEnum("task_status", ["assigned", "en_route", "in_progress", "completed"]);
 
+// Session storage for Replit Auth
+export const sessions = pgTable(
+  "sessions",
+  {
+    sid: varchar("sid").primaryKey(),
+    sess: jsonb("sess").notNull(),
+    expire: timestamp("expire").notNull(),
+  },
+  (table) => [index("IDX_session_expire").on(table.expire)],
+);
+
 export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  replitId: text("replit_id").unique(),
-  username: text("username").notNull().unique(),
-  email: text("email"),
+  id: varchar("id").primaryKey(),
+  email: varchar("email").unique(),
+  firstName: varchar("first_name"),
+  lastName: varchar("last_name"),
+  profileImageUrl: varchar("profile_image_url"),
   role: userRoleEnum("role").notNull().default("citizen"),
   points: integer("points").notNull().default(0),
   reportsCount: integer("reports_count").notNull().default(0),
   tasksCompleted: integer("tasks_completed").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
 export const reports = pgTable("reports", {
@@ -91,11 +104,12 @@ export const pointsHistory = pgTable("points_history", {
 });
 
 // Insert Schemas
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
+export const upsertUserSchema = createInsertSchema(users).pick({
+  id: true,
   email: true,
-  replitId: true,
-  role: true,
+  firstName: true,
+  lastName: true,
+  profileImageUrl: true,
 });
 
 export const insertReportSchema = createInsertSchema(reports).omit({
@@ -140,7 +154,7 @@ export const updateTaskSchema = z.object({
 
 // Select Types
 export type User = typeof users.$inferSelect;
-export type InsertUser = z.infer<typeof insertUserSchema>;
+export type UpsertUser = z.infer<typeof upsertUserSchema>;
 export type Report = typeof reports.$inferSelect;
 export type InsertReport = z.infer<typeof insertReportSchema>;
 export type Crew = typeof crews.$inferSelect;

@@ -1,6 +1,6 @@
 import { 
   type User, 
-  type InsertUser,
+  type UpsertUser,
   type Report,
   type InsertReport,
   type Crew,
@@ -16,12 +16,11 @@ import { users, reports, crews, tasks, gamification, pointsHistory } from "@shar
 import { eq, and, desc, sql, or } from "drizzle-orm";
 
 export interface IStorage {
-  // User operations
+  // User operations (required for Replit Auth)
   getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  getUserByReplitId(replitId: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  upsertUser(user: UpsertUser): Promise<User>;
   updateUserPoints(userId: string, pointsDelta: number): Promise<void>;
+  updateUserRole(userId: string, role: string): Promise<void>;
   
   // Report operations
   createReport(report: InsertReport, calculatedPriority: number): Promise<Report>;
@@ -64,24 +63,24 @@ export interface IStorage {
 }
 
 export class DbStorage implements IStorage {
-  // User operations
+  // User operations (required for Replit Auth)
   async getUser(id: string): Promise<User | undefined> {
     const result = await db.select().from(users).where(eq(users.id, id)).limit(1);
     return result[0];
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    const result = await db.select().from(users).where(eq(users.username, username)).limit(1);
-    return result[0];
-  }
-
-  async getUserByReplitId(replitId: string): Promise<User | undefined> {
-    const result = await db.select().from(users).where(eq(users.replitId, replitId)).limit(1);
-    return result[0];
-  }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const result = await db.insert(users).values(insertUser).returning();
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const result = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
     return result[0];
   }
 
@@ -91,10 +90,18 @@ export class DbStorage implements IStorage {
       .where(eq(users.id, userId));
   }
 
+  async updateUserRole(userId: string, role: string): Promise<void> {
+    await db.update(users)
+      .set({ role: role as any })
+      .where(eq(users.id, userId));
+  }
+
   // Report operations
   async createReport(report: InsertReport, calculatedPriority: number): Promise<Report> {
     const result = await db.insert(reports).values({
       ...report,
+      latitude: report.latitude.toString() as any,
+      longitude: report.longitude.toString() as any,
       priority: calculatedPriority,
     }).returning();
     
@@ -113,13 +120,16 @@ export class DbStorage implements IStorage {
   }
 
   async getAllReports(limit: number = 50, status?: string): Promise<Report[]> {
-    let query = db.select().from(reports).orderBy(desc(reports.createdAt)).limit(limit);
-    
     if (status) {
-      query = query.where(eq(reports.status, status as any));
+      return db.select().from(reports)
+        .where(eq(reports.status, status as any))
+        .orderBy(desc(reports.createdAt))
+        .limit(limit);
     }
     
-    return query;
+    return db.select().from(reports)
+      .orderBy(desc(reports.createdAt))
+      .limit(limit);
   }
 
   async getReportsByUser(userId: string): Promise<Report[]> {
@@ -170,7 +180,14 @@ export class DbStorage implements IStorage {
 
   // Crew operations
   async createCrew(crew: InsertCrew): Promise<Crew> {
-    const result = await db.insert(crews).values(crew).returning();
+    const crewData: any = { ...crew };
+    if (crew.currentLatitude !== undefined) {
+      crewData.currentLatitude = crew.currentLatitude.toString();
+    }
+    if (crew.currentLongitude !== undefined) {
+      crewData.currentLongitude = crew.currentLongitude.toString();
+    }
+    const result = await db.insert(crews).values(crewData).returning();
     return result[0];
   }
 
@@ -219,13 +236,15 @@ export class DbStorage implements IStorage {
   }
 
   async getTasksByCrewId(crewId: string, status?: string): Promise<Task[]> {
-    let query = db.select().from(tasks).where(eq(tasks.crewId, crewId));
-    
     if (status) {
-      query = query.where(and(eq(tasks.crewId, crewId), eq(tasks.status, status as any)));
+      return db.select().from(tasks)
+        .where(and(eq(tasks.crewId, crewId), eq(tasks.status, status as any)))
+        .orderBy(desc(tasks.assignedAt));
     }
     
-    return query.orderBy(desc(tasks.assignedAt));
+    return db.select().from(tasks)
+      .where(eq(tasks.crewId, crewId))
+      .orderBy(desc(tasks.assignedAt));
   }
 
   async updateTask(taskId: string, updates: UpdateTask): Promise<void> {
